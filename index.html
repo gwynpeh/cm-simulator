@@ -1,0 +1,630 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CM Simulator prototype</title>
+<meta name="claude:search" content="Clickable prototype of a contribution margin simulator for container shipping. Pick a routing, equipment and freight rate to see direct and total CM, every cost line with its activity, source, rule and vendor, and compare route options. Also maps each terminal's own charge codes to standard charges, checks lump-sum vessel-call invoices and allocates them to bookings, handles brought-forward costs, recoverable storage and backhaul rehandling, all on illustrative sample data.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE work tool for pricing desks and Standard Cost: dense, exact, calm
+   IDEA a control-room console: one dominant CM readout, cost lines as thin strips, the container's journey as a line of stations
+   PICTURE the live CM readout with a revenue-split bar, beside the container journey with each activity's cost at its station
+   COLOUR white ground, steel #d5dbe0 panels, black ink, alarm red for missing data, warnings and negative margin; night #16191c
+   TYPE Inter Tight 600 for figures and headings + Inter for text
+   LAYOUT laptop: inputs panel left, readout + journey + lines right; phone: title, readout, journey, inputs, lines */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#16191c);--ink:light-dark(#0d0f11,#eef1f3);--panel:light-dark(#d5dbe0,#262b30);--soft:light-dark(#eef1f3,#1e2226);--line:light-dark(#b4bdc5,#3a4148);--mute:light-dark(#4b555e,#a5afb8);--red:light-dark(#d81f14,#ff5d52);--redbg:light-dark(#fde6e4,#3a1d1b);--bar:light-dark(#0d0f11,#eef1f3);--bar2:light-dark(#7d8892,#77828c)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+[hidden]{display:none!important}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:"Inter Tight",Inter,sans-serif;letter-spacing:-.02em;margin:0}
+button,input,select{font:inherit;color:inherit}
+a{color:inherit}
+.top{background:#0d0f11;color:#fff;padding:12px max(3vw,16px) 0;display:flex;flex-wrap:wrap;align-items:flex-end;gap:8px 28px}
+.top h1{font-size:20px;font-weight:600;padding-bottom:12px}
+.top h1 span{color:#a5afb8;font-weight:500}
+nav{display:flex;flex-wrap:wrap;gap:2px}
+nav a{color:#c9d0d6;text-decoration:none;padding:10px 12px 12px;border-bottom:3px solid transparent;font-weight:500;min-height:44px;display:block}
+nav a:hover{color:#fff}
+nav a[aria-current=page]{color:#fff;border-color:#e8251a}
+.note{font-size:13px;color:var(--mute);padding:8px max(3vw,16px);background:var(--soft);border-bottom:1px solid var(--line)}
+main{padding:20px max(3vw,16px) 48px;max-width:1440px;margin:0 auto}
+.view{display:none}
+.view.on{display:block}
+.vt{font-size:30px;line-height:1.1}
+.sim{display:grid;grid-template-columns:290px minmax(0,1fr);gap:20px;align-items:start}
+.panel{background:var(--soft);border:1px solid var(--line);border-radius:6px;padding:16px}
+.inputs{position:sticky;top:12px}
+.inputs h2{font-size:17px;margin-bottom:10px}
+label{display:block;font-size:13px;font-weight:600;margin:12px 0 4px}
+input,select{width:100%;font-size:16px;padding:9px 10px;border:1px solid var(--line);border-radius:4px;background:var(--bg);min-height:42px}
+input:focus-visible,select:focus-visible,button:focus-visible,a:focus-visible,tr:focus-visible,li:focus-visible,td:focus-visible{outline:2px solid var(--red);outline-offset:2px}
+.row2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px}
+.chk{display:flex;gap:8px;align-items:flex-start;font-weight:400;font-size:14px;margin:8px 0}
+.chk input{width:18px;height:18px;min-height:0;margin-top:2px;flex:none}
+fieldset{border:1px dashed var(--line);border-radius:4px;margin:16px 0 0;padding:4px 12px 8px}
+legend{font-size:13px;font-weight:600;padding:0 4px}
+.btn{border:1px solid var(--ink);background:var(--ink);color:var(--bg);border-radius:4px;padding:10px 14px;min-height:44px;cursor:pointer;font-weight:600}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn.sm{min-height:36px;padding:6px 10px;font-size:13px}
+.btn.on{background:var(--ink);color:var(--bg)}
+.btn:hover{opacity:.85}
+.read{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,6fr);gap:20px;background:var(--panel);border-radius:6px;padding:20px}
+.big{font-family:"Inter Tight",sans-serif;font-weight:700;font-size:clamp(44px,6vw,76px);line-height:1;letter-spacing:-.03em;white-space:nowrap}
+.neg{color:var(--red)}
+.cap{font-size:13px;color:var(--mute);font-weight:500}
+.kp{display:grid;grid-template-columns:repeat(auto-fit,minmax(8.5em,1fr));gap:12px;margin-top:16px}
+.kp b{display:block;font-family:"Inter Tight",sans-serif;font-size:21px;font-weight:600;white-space:nowrap}
+.split{display:flex;height:34px;border-radius:3px;overflow:hidden;margin:6px 0;background:var(--bg)}
+.split i{display:block;height:100%}
+.leg{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:13px}
+.leg span::before{content:"";display:inline-block;width:10px;height:10px;margin-right:6px;vertical-align:-1px;background:var(--c);border:1px solid var(--ink)}
+.q{margin-top:14px}
+.meter{height:8px;background:var(--bg);border-radius:4px;overflow:hidden;margin:6px 0}
+.meter i{display:block;height:100%;background:var(--ink)}
+.warn{list-style:none;padding:0;margin:10px 0 0;font-size:13.5px}
+.warn li{padding:7px 10px;border-left:3px solid var(--red);background:var(--redbg);margin-bottom:6px;border-radius:0 3px 3px 0}
+.warn li.ok{border-color:var(--ink);background:var(--bg)}
+h2.sec{font-size:19px;margin:26px 0 4px}
+.sub{color:var(--mute);font-size:14px;margin:0 0 12px;max-width:80ch}
+.jr{position:relative;display:grid;gap:16px;padding-top:4px}
+.jr::before{content:"";position:absolute;left:14px;right:14px;top:15px;height:6px;background:var(--ink);border-radius:3px}
+.stn{position:relative}
+.dot{width:28px;height:28px;border-radius:50%;background:var(--bg);border:6px solid var(--ink);position:relative;z-index:1}
+.stn h3{font-size:17px;margin-top:8px}
+.stn .cap{margin-bottom:6px}
+.acts{list-style:none;margin:0;padding:0;font-size:13.5px}
+.acts li{display:flex;justify-content:space-between;gap:8px;padding:4px 0;border-bottom:1px solid var(--line);cursor:pointer}
+.acts li:hover{color:var(--red)}
+.acts li b{font-weight:600;white-space:nowrap}
+.acts li.x{color:var(--mute)}
+.legi{margin-top:8px;font-size:13px;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:6px 8px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{text-align:left;font-size:12.5px;color:var(--mute);font-weight:600;padding:8px;border-bottom:2px solid var(--ink);vertical-align:bottom}
+td{padding:8px;border-bottom:1px solid var(--line);vertical-align:top}
+td.n,th.n{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+tbody tr.click{cursor:pointer}
+tbody tr.click:hover{background:var(--soft)}
+tr.tot td{border-top:2px solid var(--ink);font-weight:600}
+td small{display:block;color:var(--mute);font-size:12.5px}
+.chip{display:inline-block;font-size:12px;font-weight:600;padding:2px 7px;border-radius:3px;white-space:nowrap;border:1px solid var(--ink)}
+.c-contract,.c-standard{background:var(--ink);color:var(--bg)}
+.c-benchmark,.c-pending{background:transparent}
+.c-pending{border-style:dashed}
+.c-observed{background:transparent;border-style:dotted;border-width:2px}
+.c-missing{background:var(--red);border-color:var(--red);color:#fff}
+.c-free{background:transparent;border-color:var(--line);color:var(--mute)}
+.mini{height:6px;background:var(--ink);border-radius:2px;margin-top:5px}
+.ask{margin-top:24px;display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr);gap:20px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.ans{font-size:14.5px}
+.ans ol{padding-left:20px;margin:6px 0}
+aside{position:fixed;top:0;right:0;bottom:0;width:min(480px,100%);background:var(--bg);border-left:1px solid var(--line);box-shadow:-8px 0 24px rgba(0,0,0,.18);padding:20px;overflow-y:auto;transform:translateX(105%);transition:transform .22s ease;z-index:20}
+aside.on{transform:none}
+aside h3{font-size:22px;padding-right:80px}
+aside dl{display:grid;grid-template-columns:8.5em minmax(0,1fr);gap:6px 10px;font-size:14px;margin:14px 0}
+aside dt{color:var(--mute)}
+aside dd{margin:0}
+aside table{font-size:13px}
+aside th,aside td{padding:5px 4px}
+.close{position:absolute;top:14px;right:14px}
+.calc{background:var(--panel);border-radius:4px;padding:12px;font-family:"Inter Tight",sans-serif;font-size:18px;font-weight:600}
+.box{border:1px solid var(--line);border-radius:4px;padding:10px 12px;margin-top:12px;font-size:14px}
+.box.red{border-color:var(--red);background:var(--redbg)}
+.cmp{display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(240px,1fr))}
+.col{border:1px solid var(--line);border-radius:6px;padding:16px;background:var(--bg)}
+.col.best{border:2px solid var(--ink);background:var(--soft)}
+.col.bad{border-color:var(--red)}
+.col h3{font-size:18px}
+.vbar{height:14px;background:var(--panel);border-radius:2px;margin:8px 0 12px;position:relative}
+.vbar i{position:absolute;left:0;top:0;bottom:0;background:var(--ink);border-radius:2px}
+.flag{font-size:13px;font-weight:600;padding:6px 8px;border-radius:3px;margin:8px 0;background:var(--panel)}
+.flag.red{background:var(--red);color:#fff}
+.grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px;align-items:start}
+.paper{background:#fbfbf8;color:#222;border:1px solid #c9ccd0;border-radius:2px;padding:22px 24px;font:13.5px/1.6 Georgia,serif;box-shadow:0 2px 0 #c9ccd0}
+.paper h4{font:600 15px/1.3 Inter,sans-serif;margin:0 0 4px}
+.paper p{margin:8px 0}
+mark{background:#ffe9a8;color:#222;padding:0 2px}
+mark.amb{background:#ffd2ce}
+sup{font:600 10px Inter,sans-serif;color:#d81f14}
+.radio{display:flex;gap:8px;align-items:flex-start;padding:10px;border:1px solid var(--line);border-radius:4px;margin:8px 0;font-weight:400;font-size:14px;cursor:pointer}
+.radio input{width:18px;height:18px;min-height:0;margin-top:2px;flex:none}
+.var{display:flex;align-items:center;gap:6px;justify-content:flex-end}
+.var i{display:inline-block;height:8px;background:var(--red);border-radius:2px}
+.mx td,.mx th{border:1px solid var(--line)}
+.mx th{border-bottom:2px solid var(--ink)}
+.mx td.cell{font-size:13px;min-width:9.5em}
+.mx td.c{background:var(--bg)}
+.mx td.s{background:var(--soft);border:1px dashed var(--ink);cursor:pointer}
+.mx td.s:hover{background:var(--panel)}
+.mx td.u{background:var(--redbg);border-color:var(--red)}
+.mx td.i,.mx td.na{color:var(--mute);font-style:italic}
+.mx td small{font-style:normal}
+.mx .std b{display:block}
+.keys{display:flex;flex-wrap:wrap;gap:6px 18px;font-size:13px;margin:10px 0}
+.keys span{display:inline-flex;align-items:center;gap:6px}
+.keys i{width:16px;height:12px;display:inline-block;border:1px solid var(--line)}
+.acts2{display:flex;flex-wrap:wrap;gap:6px}
+.foot{font-size:13px;color:var(--mute);margin-top:28px;border-top:1px solid var(--line);padding-top:12px}
+@media(max-width:1100px){.read{grid-template-columns:1fr}.ask{grid-template-columns:1fr}}
+@media(max-width:900px){.sim{grid-template-columns:1fr}.inputs{position:static;order:2}.grid2{grid-template-columns:1fr}}
+@media(max-width:600px){.jr{grid-template-columns:1fr!important}.jr::before{left:11px;right:auto;top:0;bottom:0;width:6px;height:auto}.stn{padding-left:42px}.dot{position:absolute;left:0;top:0}.stn h3{margin-top:2px}table{font-size:13px}th,td{padding:6px 4px}.stack thead{display:none}.stack tr{display:grid;padding-block:8px;border-bottom:1px solid var(--line)}.stack td{display:flex;justify-content:space-between;gap:12px;border:0;padding:3px 0;text-align:right}.stack td::before{content:attr(data-l);color:var(--mute);font-size:12px;text-align:left}.top h1{font-size:18px}nav a{padding:10px 8px 12px}.vt{font-size:26px}}
+@media(prefers-reduced-motion:reduce){aside{transition:none}}
+</style>
+</head>
+<body>
+<header class="top">
+  <h1>Contribution Margin Simulator <span>· costing platform prototype</span></h1>
+  <nav id="nav">
+    <a href="#simulate">Simulate</a>
+    <a href="#compare">Compare routes</a>
+    <a href="#contracts">Contracts</a>
+    <a href="#mapping">Charge mapping</a>
+    <a href="#invoices">Invoices</a>
+    <a href="#assurance">Cost assurance</a>
+  </nav>
+</header>
+<div class="note">Prototype on sample data. Rates, vendors, terminals, invoices and bookings are illustrative, not actual contract rates. Cost codes other than SVLDTS, SVSCAT and SVLDBT are placeholders.</div>
+<main>
+
+<section class="view" id="v-simulate">
+  <div class="sim">
+    <form class="panel inputs" id="f" autocomplete="off">
+      <h2>Shipment</h2>
+      <label for="i-case">Demonstration case</label>
+      <select id="i-case">
+        <option value="0">Free simulation</option>
+        <option value="1">1 · Unfamiliar terminal PDF contract</option>
+        <option value="2">2 · Transshipment, two terminals, free ITT</option>
+        <option value="3">3 · OOG flat rack with slot kill</option>
+        <option value="4">4 · Missing TES rate, invoices only</option>
+        <option value="5">5 · Simulated vs actual CM gap</option>
+        <option value="6">6 · Lump-sum vessel-call invoice</option>
+      </select>
+      <div class="row2">
+        <div><label for="i-pol">Origin</label><select id="i-pol"><option>Shanghai CNSHA</option></select></div>
+        <div><label for="i-pod">Destination</label><select id="i-pod"><option>Lagos NGAPP</option></select></div>
+      </div>
+      <label for="i-route">Routing</label>
+      <select id="i-route"><option value="D">Direct · WAX service</option><option value="S">T/S Singapore (Terminal A → B)</option><option value="L">T/S Lomé + feeder to Lagos</option></select>
+      <label for="i-eq">Equipment</label>
+      <select id="i-eq"><option value="20GP">20' dry</option><option value="40HC">40' high cube</option><option value="40RF">40' reefer</option><option value="40FR">40' flat rack, OOG</option></select>
+      <div id="oog" class="row2" hidden>
+        <div><label for="i-ow">Over-width cm</label><input id="i-ow" type="number" min="0" step="1"></div>
+        <div><label for="i-oh">Over-height cm</label><input id="i-oh" type="number" min="0" step="1"></div>
+      </div>
+      <div class="row2">
+        <div><label for="i-qty">Containers</label><input id="i-qty" type="number" min="1" max="200" step="1"></div>
+        <div><label for="i-rev">Freight USD/box</label><input id="i-rev" type="number" min="0" step="25"></div>
+      </div>
+      <div class="row2">
+        <div><label for="i-date">Sailing date</label><input id="i-date" type="date"></div>
+        <div><label for="i-ent">Entity</label><select id="i-ent"><option>China sales</option><option>Singapore HQ</option></select></div>
+      </div>
+      <label for="i-rec">Lagos import storage beyond free days</label>
+      <select id="i-rec"><option value="cust">Recoverable from consignee: exclude</option><option value="hist">Use collection history (65% recovered)</option><option value="carrier">Carrier pays in full</option></select>
+      <fieldset>
+        <legend>Data conditions for the demo</legend>
+        <label class="chk"><input type="checkbox" id="i-rh"> Charge backhaul rehandling to the headhaul shipment that caused it</label>
+        <label for="i-bm" style="margin-top:6px">Benchmark averaging</label>
+        <select id="i-bm"><option value="svc">Service date, brought-forward excluded</option><option value="post">Posting date (current method)</option></select>
+        <label class="chk"><input type="checkbox" id="i-tes"> SVSCAT contract rate missing at Shanghai</label>
+        <label class="chk"><input type="checkbox" id="i-nob"> No historical benchmark either</label>
+        <label class="chk"><input type="checkbox" id="i-new"> Lagos moves to Terminal B (new PDF contract)</label>
+      </fieldset>
+      <p style="margin:14px 0 0"><button type="button" class="btn ghost" id="reset">Reset inputs</button></p>
+    </form>
+
+    <div>
+      <div class="read" id="readout"></div>
+      <h2 class="sec">Container journey</h2>
+      <p class="sub">Costs start from physical activities. Select any activity to see why it applies.</p>
+      <div class="jr" id="journey"></div>
+      <h2 class="sec">Cost lines</h2>
+      <p class="sub" id="linesub"></p>
+      <div class="scroll"><table class="stack" id="lines"></table></div>
+      <div class="ask panel">
+        <div>
+          <h2 style="font-size:17px">Ask about this result</h2>
+          <p class="sub" style="margin-top:4px">Answers are written from the rule trace. The rules engine does the arithmetic.</p>
+          <div class="chips">
+            <button type="button" class="btn ghost" data-q="month">Why is CM lower than last month?</button>
+            <button type="button" class="btn ghost" data-q="drivers">What drives the cost?</button>
+            <button type="button" class="btn ghost" data-q="est">What is estimated?</button>
+          </div>
+        </div>
+        <div class="ans" id="ans"></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="view" id="v-compare">
+  <h2 class="vt">Route options for this shipment</h2>
+  <p class="sub" id="cmpsub"></p>
+  <div class="cmp" id="cmp"></div>
+  <h2 class="sec">Cost by group, USD per box</h2>
+  <div class="scroll"><table id="cmpt"></table></div>
+</section>
+
+<section class="view" id="v-contracts">
+  <h2 class="vt">Contract interpretation queue</h2>
+  <p class="sub">Terminals keep their own formats. The engine standardises the interpretation, and a person approves anything ambiguous before it becomes an executable rule.</p>
+  <div class="grid2">
+    <div>
+      <div class="cap" style="margin-bottom:6px">Received 2 Dec 2026 · scanned PDF, 6 pages · page 2 shown</div>
+      <div class="paper">
+        <h4>Lagos Terminal B: Schedule of charges for shipping lines, 2027</h4>
+        <p>3.1 Vessel operations. <mark>Discharge or load of a laden container, per box: USD 180 (20 ft), USD 228 (40 ft)</mark><sup>1</sup>. <mark class="amb">The above rate is inclusive of one (1) shifting movement per container where required by the terminal.</mark><sup>3</sup> Additional shifting: USD 41 per move.</p>
+        <p>3.4 Storage. <mark>Laden import containers enjoy four (4) free days</mark><sup>2</sup> from completion of discharge; thereafter USD 9 (20 ft) / USD 18 (40 ft) per day. <mark>Charges for days caused by consignee delay are payable by the consignee.</mark><sup>4</sup></p>
+        <p>3.6 Rates valid 1 January to 31 December 2027, quoted in US dollars, exclusive of port authority levies.</p>
+      </div>
+    </div>
+    <div>
+      <div class="scroll"><table>
+        <thead><tr><th>Extracted field</th><th>Value</th><th class="n">Confidence</th></tr></thead>
+        <tbody>
+          <tr><td>Charge<sup>1</sup></td><td>Vessel ops discharge/load → standard: Discharge laden, Load laden</td><td class="n">98%</td></tr>
+          <tr><td>Rate<sup>1</sup></td><td>20 ft $180 · 40 ft $228 per box</td><td class="n">97%</td></tr>
+          <tr><td>Free storage<sup>2</sup></td><td>4 days; then $9 / $18 per day</td><td class="n">95%</td></tr>
+          <tr><td>Recoverable<sup>4</sup></td><td>Consignee-caused storage days → payer: consignee; excluded from CM</td><td class="n">90%</td></tr>
+          <tr><td>Effective</td><td>1 Jan – 31 Dec 2027 · USD</td><td class="n">99%</td></tr>
+          <tr><td>Included moves<sup>3</sup></td><td class="neg">Ambiguous, needs review</td><td class="n neg">61%</td></tr>
+        </tbody>
+      </table></div>
+      <div class="panel" style="margin-top:16px" id="interp"></div>
+    </div>
+  </div>
+  <h2 class="sec">Contract completeness checks</h2>
+  <p class="sub">Run nightly against TES. Each gap routes to its owner instead of waiting for Standard Cost to find it.</p>
+  <div class="scroll"><table class="stack" id="tescheck"></table></div>
+</section>
+
+<section class="view" id="v-mapping">
+  <h2 class="vt">Every terminal names the same work differently</h2>
+  <p class="sub">Each terminal's own charge names and codes, from contracts and invoices, map once to one standard charge list and then to an internal cost code. The same mapping reads contracts and invoices, so they can finally be compared. Select a dashed cell to confirm an AI-suggested mapping.</p>
+  <div class="keys"><span><i style="background:var(--bg);border-color:var(--ink)"></i>Confirmed</span><span><i style="background:var(--soft);border:1px dashed var(--ink)"></i>Suggested, needs confirming</span><span><i style="background:var(--redbg);border-color:var(--red)"></i>Seen on invoices only, not in contract</span><span><i></i><em>Included in another charge, or not applicable</em></span></div>
+  <div class="scroll"><table class="mx" id="mx"></table></div>
+  <h2 class="sec">Charges learned from invoices</h2>
+  <p class="sub">Invoice lines that match no contract line. Until Procurement decides, the simulator includes them as an expected cost labelled "Observed from invoices", so they are no longer missed.</p>
+  <div class="scroll"><table class="stack" id="learn"></table></div>
+</section>
+
+<section class="view" id="v-invoices">
+  <h2 class="vt" id="invtitle"></h2>
+  <p class="sub">Lagos terminal (incumbent) · invoice LOS-INV-2612-0042, received 8 Dec 2026 · one lump sum for the vessel call of VVD WAX 024W (headhaul discharge) and 024E (backhaul load), 18–20 Nov 2026. The engine rebuilds an expected invoice from the contract and the call's move lists, then checks it at the level the invoice arrives at.</p>
+  <div class="read" id="invread"></div>
+  <h2 class="sec">Expected vs invoiced, by standard charge</h2>
+  <div class="scroll"><table class="stack" id="inv"></table></div>
+  <h2 class="sec">Allocated down to headhaul bookings on 024W</h2>
+  <p class="sub">Discharge and surcharge use the container list (exact). Shifts are charged by bay to the bookings whose stowage caused them. Consignee-caused storage is billed to the consignee and kept out of CM. What cannot be tied to a booking stays at port-call level.</p>
+  <div class="scroll"><table class="stack" id="alloc"></table></div>
+</section>
+
+<section class="view" id="v-assurance">
+  <h2 class="vt" id="rectitle"></h2>
+  <p class="sub">Sample booking, Shanghai to Lagos, 10 × 40' high cube, quoted direct on WAX, rolled to T/S Singapore at booking. Three cost states kept side by side, USD per box.</p>
+  <div class="read" id="recread"></div>
+  <div class="scroll" style="margin-top:16px"><table class="stack" id="rec"></table></div>
+  <h2 class="sec">Cost quality exceptions</h2>
+  <p class="sub">Automated controls; each exception carries a likely root cause and an owner.</p>
+  <div class="scroll"><table class="stack" id="exc"></table></div>
+</section>
+
+<p class="foot">Three cost states are kept apart: simulated (before shipment), accrued (booking and operations) and actual (invoice). Direct CM = freight revenue less cargo-related variable costs. Total CM = direct CM less slot allocation, equipment and empty repositioning. Recoverable charges such as consignee-caused import storage are excluded from CM. Rehandling is charged to the shipment whose stowage caused it, even when it is billed on the backhaul call. Benchmarks average costs by the date the service happened, not the date the invoice was posted.</p>
+</main>
+
+<aside id="drawer" aria-hidden="true" tabindex="-1"><button class="btn ghost close" id="dclose" type="button">Close</button><div id="dbody"></div></aside>
+
+<script>
+{
+const $=s=>document.querySelector(s);
+const money=(n,d=0)=>n==null?'—':(n<0?'−':'')+'$'+Math.abs(n).toLocaleString('en-US',{minimumFractionDigits:d,maximumFractionDigits:d});
+const m2=n=>money(n,Number.isInteger(Math.round(n*100)/100)?0:2);
+const r2=n=>Math.round(n*100)/100;
+const PORT={CNSHA:'Shanghai',SGSIN:'Singapore',TGLFW:'Lomé',NGAPP:'Lagos'};
+const EQ={'20GP':{teu:1,lab:"20' dry",pd:1.2,repo:260},'40HC':{teu:2,lab:"40' high cube",pd:2,repo:380},'40RF':{teu:2,lab:"40' reefer",pd:9,repo:520,rf:1},'40FR':{teu:2,lab:"40' flat rack",pd:6,repo:610,oog:1}};
+const ROUTES={
+  D:{name:'Direct · WAX',stations:['CNSHA','NGAPP'],legs:[{svc:'WAX',slot:640,lm:610,days:34}],dwell:0,rh:.18},
+  S:{name:'T/S Singapore',stations:['CNSHA','SGSIN','NGAPP'],legs:[{svc:'CSE',slot:190,lm:180,days:7},{svc:'WAF2',slot:470,lm:455,days:27}],dwell:5,rh:.09},
+  L:{name:'T/S Lomé + feeder',stations:['CNSHA','TGLFW','NGAPP'],legs:[{svc:'WAX',slot:560,lm:540,days:31},{svc:'Feeder',slot:0,days:4}],dwell:3,rh:.12}};
+const RULE={'STV-MOVE':['Stevedoring: contract rate × chargeable moves','3.2','2026-10-01'],'STO-FREE':['Storage beyond free days','1.4','2026-07-01'],'STO-REC':['Import storage: recoverable from consignee','1.0','2026-12-01'],'ITT-ENT':['Inter-terminal transfer less entitlements','2.0','2026-11-15'],'FDR-TEU':['Feeder: contract rate per TEU','1.1','2026-04-01'],'RF-DAY':['Reefer monitoring and power per terminal day','1.0','2026-04-01'],'OOG-HDL':['OOG special handling per handling event','1.3','2026-09-01'],'OOG-KILL':['Slot kill from over-dimensions','1.0','2026-09-01'],'AGC-PCT':['Agency commission, % of freight','2.1','2026-01-01'],'EQP-DAY':['Equipment cost per day in use','1.2','2026-01-01'],'REPO-M':['Empty repositioning methodology','2026.2','2026-07-01'],'SLOT-STD':['Standard slot cost per TEU by service','2027.1','2027-01-01'],'SUR-MAP':['Contract surcharge mapping','1.0','2026-11-18'],'RHD-ATTR':['Rehandling charged to the stowage that caused it','1.0','2026-12-01'],'OBS-INV':['Expected cost from charges observed on invoices','1.0','2026-12-01'],'BEN-SVC':['Benchmark by service date, brought-forward excluded','2.0','2026-12-01']};
+const SRC={contract:['Contract',1],standard:['Standard cost',1],benchmark:['Benchmark',.7],pending:['Benchmark, contract pending',.7],observed:['Observed from invoices',.6],missing:['No basis',0]};
+const BENCH={
+  SVSCAT:{title:'SVSCAT load, Shanghai primary vendor, 40 ft',s20:62/93,lines:[['SHA-2606-118','2026-06','2026-07',95,'Normal'],['SHA-2606-131','2026-06','2026-08',96.5,'Normal'],['SHA-2607-044','2026-07','2026-08',94,'Normal'],['SHA-2607-090','2026-07','2026-09',97,'Normal'],['SHA-2608-012','2026-08','2026-09',96,'Normal'],['SHA-2608-077','2026-08','2026-10',98,'Normal'],['SHA-2609-031','2026-09','2026-10',95.5,'Normal'],['SHA-2609-102','2026-09','2026-11',97.5,'Normal'],['SHA-2610-058','2026-10','2026-11',96,'Normal'],['SHA-2610-121','2026-10','2026-12',98.5,'Normal'],['SHA-2611-019','2026-11','2026-12',97,'Normal'],['SHA-2603-207','2026-03','2026-09',128,'Settlement'],['SHA-2604-115','2026-04','2026-10',121,'Old rate'],['SHA-2604-160','2026-04','2026-10',121,'Old rate'],['SHA-2605-088','2026-05','2026-11',119,'Old rate']]},
+  LOS:{title:'Lagos discharge, comparable terminals, 40 ft',s20:185/245,lines:[['LOS-2606-210','2026-06','2026-07',246,'Normal'],['LOS-2606-244','2026-06','2026-08',244,'Normal'],['LOS-2607-019','2026-07','2026-08',248,'Normal'],['LOS-2607-150','2026-07','2026-09',247,'Normal'],['LOS-2608-061','2026-08','2026-09',249,'Normal'],['LOS-2608-133','2026-08','2026-10',245,'Normal'],['LOS-2609-072','2026-09','2026-10',250,'Normal'],['LOS-2610-018','2026-10','2026-11',246,'Normal'],['LOS-2611-044','2026-11','2026-12',248,'Normal'],['LOS-2602-301','2026-02','2026-08',340,'Settlement'],['LOS-2604-187','2026-04','2026-07',285,'Old rate'],['LOS-2605-122','2026-05','2026-09',290,'Old rate']]}};
+const inW=m=>m>='2026-06'&&m<='2026-11';
+const useLine=(l,bm)=>bm=='post'?inW(l[2]):(inW(l[1])&&l[4]!='Settlement');
+function bench(k,bm,big){const b=BENCH[k],u=b.lines.filter(l=>useLine(l,bm)),a=u.reduce((s,l)=>s+l[3],0)/u.length;return {avg:r2(a*(big?1:b.s20)),n:u.length,bf:b.lines.filter(l=>!inW(l[1])&&inW(l[2])).length}}
+const LEARN=[
+  {id:'L1',term:'Lagos terminal',chg:'Hatch cover handling',seen:'11 of 12 calls, Jun–Nov',rate:'$1,200 per call',exp:'$2.62 per box (÷ 420 boxes per call)',std:'Hatch cover handling',sim:1},
+  {id:'L2',term:'Lagos terminal',chg:'Reefer pre-trip inspection',seen:'40% of reefer discharges',rate:'$28 per reefer',exp:'$11.20 per reefer',std:'Reefer power & monitoring',sim:1},
+  {id:'L3',term:'Singapore Terminal A',chg:'Twin-lift surcharge',seen:'22% of T/S moves',rate:'$6 per move',exp:'$1.32 per move',std:'Discharge / load laden'},
+  {id:'L4',term:'Lomé terminal',chg:'Port security levy (ISPS)',seen:'Every invoice since Sep 2026',rate:'$8 per box',exp:'$8 per box: likely a new tariff',std:'Port levy'}];
+const DEF={cs:'0',route:'D',eq:'40HC',qty:10,rev:2850,date:'2027-01-08',ent:'China sales',ow:0,oh:0,tes:false,nob:false,nw:false,rec:'cust',rh:true,bm:'svc'};
+const CDEF=()=>({approved:false,interp:'B',map:{},learn:{}});
+let S=Object.assign({},DEF),C=CDEF(),DID=null;
+try{const s=JSON.parse(localStorage.getItem('cmsim1')||'null');if(s){Object.assign(S,s.S);Object.assign(C,s.C);C.map=C.map||{};C.learn=C.learn||{}}}catch(e){}
+const save=()=>{try{localStorage.setItem('cmsim1',JSON.stringify({S,C}))}catch(e){}};
+
+function compute(st,rk,last){
+  rk=rk||st.route;
+  const e=EQ[st.eq],r=ROUTES[rk],big=e.teu==2,ls=[];
+  const days=r.legs.reduce((a,g)=>a+g.days,0)+r.dwell;
+  const kill=e.oog?((st.ow>0?2:0)+(st.oh>0?1:0)):0;
+  const add=o=>ls.push(Object.assign({qty:1,payer:'Carrier',cat:'direct',src:'contract',grp:'Terminal handling',owner:'Finance / Standard Cost'},o));
+  const oogAt=(stn,id,n,where)=>{if(e.oog)add({id,st:stn,act:'OOG special handling, '+where,comp:'OOG handling surcharge',code:'OOG-HDL',vendor:where+' terminal vendor',qty:n,rate:380,agree:'Terminal special-cargo annex',rule:'OOG-HDL',grp:'Special cargo',basis:n+' handling event'+(n>1?'s':'')+' × $380'})};
+  const rfAt=(stn,id,n,where,rate)=>{if(e.rf)add({id,st:stn,act:'Reefer plug-in, '+where,comp:'Reefer monitoring & power',code:'RF-PWR',vendor:where+' terminal vendor',qty:n,rate,agree:'Terminal reefer tariff',rule:'RF-DAY',grp:'Special cargo',basis:n+' days at terminal × $'+rate})};
+  const pol={id:'A1',st:'CNSHA',act:'Load at Shanghai',comp:'Stevedoring, load',code:'SVSCAT',vendor:'Shanghai terminal vendor 1 (primary)',rule:'STV-MOVE',owner:'Procurement / OPPC'};
+  if(!st.tes)add(Object.assign(pol,{rate:big?93:62,agree:'SHA-STV-2026 v4',basis:'Contract rate × 1 chargeable move'}));
+  else if(!st.nob){const b=bench('SVSCAT',st.bm,big);add(Object.assign(pol,{rate:b.avg,src:'benchmark',bench:'SVSCAT',rule:'BEN-SVC',agree:b.n+' invoices, '+(st.bm=='post'?'posted':'service dates')+' Jun–Nov 2026',basis:'Approved historical benchmark ('+(st.bm=='post'?'posting-date average':'service-date average')+')',warn:'SVSCAT contract rate missing for the primary vendor at Shanghai. Historical invoice benchmark used; exception sent to Procurement / OPPC.'+(st.bm=='post'?' The benchmark currently includes '+b.bf+' brought-forward invoices.':'')}))}
+  else add(Object.assign(pol,{rate:null,src:'missing',agree:'None',basis:'No contract and no comparable invoices',warn:'No basis for SVSCAT at Shanghai. Simulation is incomplete; the cost is not assumed to be zero.'}));
+  if(e.oog)add({id:'A1b',st:'CNSHA',act:'Lash and secure OOG, Shanghai',comp:'OOG lashing',code:'OOG-LSH',vendor:'Shanghai terminal vendor 1',rate:140,agree:'SHA-STV-2026 v4, annex B',rule:'OOG-HDL',grp:'Special cargo',basis:'Flat rate per OOG unit'});
+  oogAt('CNSHA','A1c',1,'Shanghai');rfAt('CNSHA','A1r',2,'Shanghai',22);
+  const slot=(g,i,from,to)=>{const rate=last?g.lm:g.slot;if(!rate)return;
+    add({id:'N'+(i+1),leg:i,act:'Slot on '+g.svc+', '+PORT[from]+'–'+PORT[to],comp:'Slot cost allocation',code:'SLOT',vendor:'Network',qty:e.teu,rate,src:'standard',cat:'network',grp:'Slot allocation',agree:'Standard slot cost 2027 by service',rule:'SLOT-STD',basis:e.teu+' TEU × $'+rate});
+    if(kill)add({id:'K'+(i+1),leg:i,act:'Slot kill on '+g.svc,comp:'Lost slots, OOG',code:'SLOT-KILL',vendor:'Network',qty:kill,rate,src:'standard',cat:'network',grp:'Special cargo',agree:'Stowage rule: over-width kills 2 TEU, over-height 1 TEU',rule:'OOG-KILL',basis:kill+' TEU of adjacent slots × $'+rate})};
+  const st2=r.stations;
+  slot(r.legs[0],0,st2[0],st2[1]);
+  if(rk=='S'){
+    const leg={legacy:'Legacy I/O × move logic counted 4 moves: 4 × $36.71 = $146.84. The engine counts the single chargeable move for this activity.'};
+    add(Object.assign({id:'A2',st:'SGSIN',act:'Discharge at Terminal A',comp:'Stevedoring, T/S discharge',code:'SVLDTS',vendor:'Singapore Terminal A',rate:36.71,agree:'SIN-TA-2026 v3',rule:'STV-MOVE',basis:'Contract rate × 1 chargeable move'},leg));
+    add({id:'A3',st:'SGSIN',act:'Storage at Terminal A',comp:'Storage beyond free days',code:'STO',vendor:'Singapore Terminal A',qty:1,rate:big?16:8,agree:'SIN-TA-2026 v3',rule:'STO-FREE',grp:'Transfer & storage',basis:'Dwell 5 days, 4 free → 1 chargeable day'});
+    add({id:'A4',st:'SGSIN',act:'Transfer Terminal A → B',comp:'Inter-terminal transfer (ITT)',code:'ITT',vendor:'Haulier East',rate:0,tag:'Free entitlement',calc:'(1 × $120) − $120 free move = $0',agree:'SIN-ITT-2026 v2',rule:'ITT-ENT',grp:'Transfer & storage',basis:'Contract $120 less 1 free ITT move',alts:['Haulier East · serves A → B · selected','Haulier West · serves B → C only · not applicable'],note:'Zero because a free move applies, not because a rate is missing.'});
+    add(Object.assign({id:'A5',st:'SGSIN',act:'Load at Terminal B',comp:'Stevedoring, T/S load',code:'SVLDTS',vendor:'Singapore Terminal B',rate:36.71,agree:'SIN-TB-2026 v1',rule:'STV-MOVE',basis:'Contract rate × 1 chargeable move'},leg));
+    oogAt('SGSIN','A5c',2,'Singapore');rfAt('SGSIN','A5r',5,'Singapore',25);
+  }
+  if(rk=='L'){
+    add({id:'A2',st:'TGLFW',act:'Discharge at Lomé',comp:'Stevedoring, T/S discharge',code:'SVLDTS',vendor:'Lomé terminal vendor',rate:78,agree:'LFW-STV-2026 v2',rule:'STV-MOVE',basis:'Contract rate × 1 chargeable move'});
+    add({id:'A3',st:'TGLFW',act:'Storage at Lomé',comp:'Storage beyond free days',code:'STO',vendor:'Lomé terminal vendor',rate:0,tag:'Within free days',agree:'LFW-STV-2026 v2',rule:'STO-FREE',grp:'Transfer & storage',basis:'Dwell 3 days within 5 free days'});
+    add({id:'A5',st:'TGLFW',act:'Load to feeder at Lomé',comp:'Stevedoring, T/S load',code:'SVLDTS',vendor:'Lomé terminal vendor',rate:78,agree:'LFW-STV-2026 v2',rule:'STV-MOVE',basis:'Contract rate × 1 chargeable move'});
+    oogAt('TGLFW','A5c',2,'Lomé');rfAt('TGLFW','A5r',3,'Lomé',25);
+    add({id:'F1',leg:1,act:'Feeder Lomé–Lagos',comp:'Feeder transport',code:'FDR',vendor:'Gulf feeder operator',qty:e.teu,rate:last?170:175,agree:'FDR-GOG-2026 v1',rule:'FDR-TEU',grp:'Feeder',basis:e.teu+' TEU × $'+(last?170:175)});
+    add({id:'A6',st:'NGAPP',act:'Discharge at Lagos',comp:'Stevedoring, discharge',code:'STV-DIS',vendor:'Lagos terminal vendor',payer:'Feeder operator',rate:0,tag:'Not carrier-paid',agree:'FDR-GOG-2026 v1 terms',rule:'STV-MOVE',basis:'Physical move paid by the feeder operator: not carrier-payable'});
+  } else {
+    if(r.legs[1])slot(r.legs[1],1,st2[1],st2[2]);
+    const d={id:'A6',st:'NGAPP',act:'Discharge at Lagos',comp:'Stevedoring, discharge',code:'STV-DIS',rule:'STV-MOVE'};
+    if(st.nw&&!C.approved){const b=bench('LOS',st.bm,big);add(Object.assign(d,{vendor:'Lagos Terminal B',rate:b.avg,src:'pending',bench:'LOS',agree:'Lagos Terminal B tariff 2027 (awaiting validation)',basis:'Benchmark of comparable Lagos terminals, '+b.n+' invoices',warn:'New Lagos Terminal B contract extracted but not yet validated. Benchmark used until approved in Contracts.'}))}
+    else if(st.nw)add(Object.assign(d,{vendor:'Lagos Terminal B',rate:C.interp=='A'?(big?269:221):(big?228:180),agree:'Lagos Terminal B tariff 2027 v1',basis:C.interp=='A'?'Per physical move: discharge + 1 shift charged separately ($41)':'Bundled: discharge includes 1 shifting move'}));
+    else add(Object.assign(d,{vendor:'Lagos terminal vendor',rate:last?(big?230:175):(big?245:185),agree:'LOS-STV-2026 v2',basis:'Contract rate × 1 chargeable move'}));
+    if(!last)add({id:'A7',st:'NGAPP',act:'Port congestion surcharge, Lagos',comp:'Surcharge',code:'SVLDBT',vendor:d.vendor,rate:35,agree:'TES update 18 Nov 2026, now mapped',rule:'SUR-MAP',basis:'Flat surcharge per box',note:'Previously missing from simulations although present in TES; mapped to this activity by rule SUR-MAP.'});
+    if(C.learn.L1!='dispute')add({id:'O1',st:'NGAPP',act:'Hatch cover handling, Lagos',comp:'Hatch cover handling',code:'HTC',vendor:'Lagos terminal vendor',rate:2.62,src:C.learn.L1=='contract'?'contract':'observed',rule:'OBS-INV',agree:C.learn.L1=='contract'?'Added to LOS-STV-2026 v3':'Not in contract; seen on 11 of 12 call invoices',basis:'$1,200 per call × 11/12 calls ÷ 420 boxes per call',note:'Billed per vessel call, never per box. Learned from invoices so the simulation stops missing it. See Charge mapping.'});
+  }
+  oogAt('NGAPP','A6c',1,'Lagos');rfAt('NGAPP','A6r',3,'Lagos',22);
+  if(e.rf&&C.learn.L2!='dispute')add({id:'O2',st:'NGAPP',act:'Reefer pre-trip inspection, Lagos',comp:'Reefer power & monitoring',code:'RF-PTI',vendor:'Lagos terminal vendor',qty:.4,rate:28,src:C.learn.L2=='contract'?'contract':'observed',rule:'OBS-INV',grp:'Special cargo',agree:'Seen on 40% of reefer discharge invoices',basis:'40% likelihood × $28'});
+  const sr=big?18:9,sg=3*sr,rec={id:'A8',st:'NGAPP',act:'Import storage at Lagos',comp:'Storage beyond free days',code:'STO',vendor:st.nw?'Lagos Terminal B':'Lagos terminal vendor',grp:'Transfer & storage',agree:st.nw?'Lagos Terminal B tariff 2027, clause 3.4':'LOS-STV-2026 v2',owner:'GLSU / Local operations'};
+  if(st.rec=='cust')add(Object.assign(rec,{rate:0,payer:'Consignee (recoverable)',tag:'Recoverable from consignee',rule:'STO-REC',calc:'3 days × $'+sr+' = $'+sg+' billed to consignee · $0 in CM',basis:'Planned dwell 7 days, 4 free; excess days consignee-caused and recoverable'}));
+  else if(st.rec=='hist')add(Object.assign(rec,{qty:3,rate:r2(sr*.35),src:'observed',rule:'STO-REC',basis:'3 chargeable days × $'+sr+'; 65% recovered from consignees Jun–Nov, so 35% expected carrier cost',note:'Recovery rate from 6 months of Lagos storage invoices matched to consignee billing.'}));
+  else add(Object.assign(rec,{qty:3,rate:sr,rule:'STO-FREE',basis:'Planned dwell 7 days, 4 free → 3 chargeable days'}));
+  if(st.rh){const p=r.rh,stn=rk=='L'?'TGLFW':'NGAPP';add({id:'R1',st:stn,act:'Backhaul rehandling caused by this box',comp:'Shifting on board',code:'SHF-OB',vendor:PORT[stn]+' terminal vendor',qty:p,rate:41,src:'observed',rule:'RHD-ATTR',owner:'GLSU / Local operations',basis:Math.round(p*100)+'% of '+ROUTES[rk].legs[0].svc+' headhaul boxes triggered a shift on backhaul loading, Jun–Nov, traced by bay plan',note:'Billed on the backhaul call invoice, but caused by headhaul stowage, so it is charged to the headhaul shipment. Backhaul CM is not penalised for it.'})}
+  add({id:'A9',st:'NGAPP',act:'Agency commission, Lagos',comp:'Agency commission',code:'AGC',vendor:'Lagos agency',rate:r2(st.rev*.025),agree:'Agency agreement NG-2026',rule:'AGC-PCT',grp:'Agency',basis:'2.5% of $'+st.rev+' freight'});
+  add({id:'E1',act:'Equipment in use, '+days+' days',comp:'Equipment cost',code:'EQP',vendor:'Own fleet',qty:days,rate:e.pd,src:'standard',cat:'network',grp:'Equipment & repositioning',agree:'Equipment cost table 2027',rule:'EQP-DAY',basis:days+' days × $'+e.pd});
+  add({id:'E2',act:'Empty repositioning from Lagos',comp:'Empty repositioning',code:'REPO',vendor:'Network',rate:e.repo,src:'standard',cat:'network',grp:'Equipment & repositioning',agree:'Lagos surplus → Asia, method 2026.2',rule:'REPO-M',basis:'Approved repositioning cost per '+e.lab});
+  ls.forEach(l=>{l.amt=l.rate==null?null:r2(l.rate*l.qty)});
+  const sum=c=>ls.filter(l=>l.cat==c&&l.amt!=null).reduce((a,l)=>a+l.amt,0);
+  const dir=sum('direct'),net=sum('network'),miss=ls.filter(l=>l.src=='missing');
+  const paid=ls.filter(l=>!l.tag),q=paid.reduce((a,l)=>a+SRC[l.src][1],0)/paid.length;
+  const need=e.teu*st.qty+kill*st.qty;
+  let feas='';
+  if(rk=='S'&&need>24)feas='WAF2 has 24 TEU left in sailing week; this needs '+need+' TEU.';
+  if(rk=='L'&&e.rf)feas='Lomé–Lagos feeder takes no reefers.';
+  if(rk=='L'&&e.oog)feas='Feeder has no OOG stowage.';
+  const ag=ls.find(l=>l.id=='A9').amt;
+  return {ls,dir,net,dcm:st.rev-dir,tcm:st.rev-dir-net,teu:e.teu,days,miss,q,feas,kill,rk,min:miss.length?null:(dir-ag+net)/(1-.025)};
+}
+
+const chip=l=>l.tag?'<span class="chip c-free">'+l.tag+'</span>':'<span class="chip c-'+l.src+'">'+SRC[l.src][0]+'</span>';
+let R=null;
+
+function renderSim(){
+  R=compute(S);
+  const q=S.qty,tot=R.tcm*q,teu=R.teu*q,per=tot/teu,inc=R.miss.length>0;
+  const base=Math.max(S.rev,R.dir+R.net)||1,w=v=>Math.max(0,v/base*100).toFixed(1);
+  const warns=R.ls.filter(l=>l.warn).map(l=>'<li>'+l.warn+'</li>');
+  if(R.feas)warns.unshift('<li><b>Not feasible:</b> '+R.feas+'</li>');
+  if(per<0)warns.push('<li>Total CM is negative at this freight rate.</li>');
+  if(!warns.length)warns.push('<li class="ok">No missing or pending rates. '+R.ls.filter(l=>l.src=='observed').length+' expected costs come from invoice history.</li>');
+  const cnt=k=>R.ls.filter(l=>!l.tag&&k.includes(l.src)).length;
+  $('#readout').innerHTML=`<div>
+    <div class="cap">Total CM per TEU${inc?' · incomplete':''}</div>
+    <div class="big ${per<0?'neg':''}">${inc?'≈ ':''}${money(per)}</div>
+    <div class="kp">
+      <div><span class="cap">Direct CM, shipment</span><b>${money(R.dcm*q)}</b></div>
+      <div><span class="cap">Total CM, shipment</span><b class="${tot<0?'neg':''}">${money(tot)}</b></div>
+      <div><span class="cap">Break-even freight/box</span><b>${R.min==null?'<span class="neg">Not computed</span>':money(Math.ceil(R.min))}</b></div>
+    </div></div>
+    <div>
+      <div class="cap">Where each box's ${money(S.rev)} freight goes</div>
+      <div class="split"><i style="width:${w(R.dir)}%;background:var(--bar)"></i><i style="width:${w(R.net)}%;background:var(--bar2)"></i><i style="width:${w(R.tcm)}%;background:repeating-linear-gradient(135deg,var(--bg) 0 5px,var(--panel) 5px 10px);border:1px solid var(--ink)"></i></div>
+      <div class="leg"><span style="--c:var(--bar)">Cargo costs ${money(R.dir)}</span><span style="--c:var(--bar2)">Network costs ${money(R.net)}</span><span style="--c:var(--bg)">Total CM ${money(R.tcm)}</span></div>
+      <div class="q"><div class="cap">Data quality ${Math.round(R.q*100)}% · ${cnt(['contract'])} contract, ${cnt(['standard'])} standard, ${cnt(['benchmark','pending'])} benchmark, ${cnt(['observed'])} from invoices, ${R.miss.length} unpriced</div><div class="meter"><i style="width:${R.q*100}%"></i></div></div>
+      <ul class="warn">${warns.join('')}</ul>
+    </div>`;
+  const r=ROUTES[S.route],n=r.stations.length;
+  $('#journey').style.gridTemplateColumns=`repeat(${n},minmax(0,1fr))`;
+  $('#journey').innerHTML=r.stations.map((s,i)=>{
+    const acts=R.ls.filter(l=>l.st==s),leg=R.ls.filter(l=>l.leg===i),g=r.legs[i];
+    const role=i==0?'Port of loading':i==n-1?'Port of discharge':'Transshipment · dwell '+r.dwell+' days';
+    return `<div class="stn"><div class="dot"></div><h3>${PORT[s]}</h3><div class="cap">${s} · ${role}</div>
+      <ul class="acts">${acts.map(l=>`<li data-id="${l.id}" tabindex="0" class="${l.tag?'x':''}"><span>${l.act}</span><b>${l.amt==null?'<span class="neg">No basis</span>':l.tag?l.tag.split(' ')[0]:m2(l.amt)}</b></li>`).join('')}</ul>
+      ${g?`<div class="legi">→ ${g.svc} · ${g.days} days${leg.map(l=>`<br><a href="#simulate" data-id="${l.id}">${l.comp}</a> ${m2(l.amt)}`).join('')}</div>`:''}</div>`}).join('');
+  $('#linesub').textContent=`${R.ls.length} lines for one ${EQ[S.eq].lab}, ${R.days} days door to door. Shipment total is × ${q}.`;
+  const max=Math.max(...R.ls.map(l=>l.amt||0));
+  $('#lines').innerHTML=`<thead><tr><th>Activity</th><th>Cost component</th><th>Vendor · payer</th><th>Source</th><th class="n">Per box</th><th class="n">Shipment</th></tr></thead><tbody>`+
+    R.ls.map(l=>`<tr class="click" data-id="${l.id}" tabindex="0"><td data-l="Activity">${l.act}<small>${l.id}${l.st?' · '+l.st:l.leg!=null?' · leg '+(l.leg+1):' · network'}</small></td><td data-l="Component">${l.comp}<small>${l.code}</small></td><td data-l="Vendor">${l.vendor}<small>${l.payer=='Carrier'?'Carrier pays':l.payer+' pays'}</small></td><td data-l="Source">${chip(l)}</td><td class="n" data-l="Per box">${l.amt==null?'<span class="neg">—</span>':m2(l.amt)}<div class="mini" style="width:${((l.amt||0)/max*100).toFixed(0)}%"></div></td><td class="n" data-l="Shipment">${l.amt==null?'—':money(l.amt*q)}</td></tr>`).join('')+
+    `<tr class="tot"><td colspan="4">Total costs per box</td><td class="n">${money(R.dir+R.net,2)}</td><td class="n">${money((R.dir+R.net)*q)}</td></tr></tbody>`;
+}
+
+function benchHtml(k){
+  const b=BENCH[k],big=EQ[S.eq].teu==2,p=bench(k,'post',big),s=bench(k,'svc',big);
+  const why=l=>{const u=useLine(l,S.bm);if(u)return S.bm=='svc'&&l[2]>'2026-11'?'Used: posted later, service in window':'Used';if(S.bm=='post')return 'Posted outside window';return l[4]=='Settlement'?'Settlement, kept out':'Brought forward: service '+l[1]};
+  return `<div class="box"><b>What is inside this benchmark</b><br><span class="cap">${b.title}. Window Jun–Nov 2026.${big?'':' Scaled to 20 ft.'}</span>
+   <div class="kp" style="margin-top:8px"><div><span class="cap">Posting date (current)</span><b>${money(p.avg,2)}</b></div><div><span class="cap">Service date, BF excluded</span><b>${money(s.avg,2)}</b></div></div>
+   <p class="cap">Difference ${money(p.avg-s.avg,2)} per box. ${p.bf} invoices for March–May work were posted inside the window and inflate the posting-date figure.</p>
+   <div class="acts2"><button type="button" class="btn sm ghost ${S.bm=='post'?'on':''}" data-bm="post">Use posting date</button><button type="button" class="btn sm ghost ${S.bm=='svc'?'on':''}" data-bm="svc">Use service date</button></div>
+   <div class="scroll" style="margin-top:10px"><table><thead><tr><th>Invoice</th><th>Service</th><th>Posted</th><th class="n">40 ft</th><th>Treatment</th></tr></thead><tbody>${b.lines.map(l=>`<tr><td>${l[0]}</td><td>${l[1]}</td><td>${l[2]}</td><td class="n">${m2(l[3])}</td><td class="${useLine(l,S.bm)?'':'neg'}">${why(l)}</td></tr>`).join('')}</tbody></table></div></div>`;
+}
+
+function explain(id){
+  const l=R.ls.find(x=>x.id==id);if(!l)return;DID=id;
+  const ru=RULE[l.rule]||['—','—','—'];
+  $('#dbody').innerHTML=`<h3>${l.act}</h3><p class="cap">${l.comp} · ${l.code} · ${chip(l)}</p>
+   <div class="calc">${l.rate==null?'<span class="neg">No rate: simulation incomplete</span>':(l.calc||`${l.qty} × $${l.rate} = ${m2(l.amt)}`)}</div>
+   <dl><dt>Why it applies</dt><dd>${l.st?'Physical activity '+l.id+' at '+PORT[l.st]:l.leg!=null?'Ocean leg '+(l.leg+1)+' of '+ROUTES[S.route].name:'Network cost of using the box'}</dd>
+   <dt>Basis</dt><dd>${l.basis}</dd><dt>Payer</dt><dd>${l.payer}</dd><dt>Vendor</dt><dd>${l.vendor}</dd><dt>Agreement</dt><dd>${l.agree}</dd>
+   <dt>Rule</dt><dd>${l.rule} v${ru[1]}: ${ru[0]}<br><span class="cap">Effective ${ru[2]} · owner ${l.owner}</span></dd>
+   <dt>Source quality</dt><dd>${l.tag?l.tag:SRC[l.src][0]+' ('+Math.round(SRC[l.src][1]*100)+'%)'}</dd></dl>
+   ${l.bench?benchHtml(l.bench):''}
+   ${l.alts?'<div class="box"><b>Vendors considered</b><br>'+l.alts.join('<br>')+'</div>':''}
+   ${l.legacy?'<div class="box"><b>Compared with legacy logic</b><br>'+l.legacy+'</div>':''}
+   ${l.note?'<div class="box">'+l.note+'</div>':''}
+   ${l.warn?'<div class="box red">'+l.warn+'</div>':''}`;
+  const d=$('#drawer');if(!d.classList.contains('on')){d.classList.add('on');d.setAttribute('aria-hidden','false');d.focus()}
+}
+const closeD=()=>{const d=$('#drawer');d.classList.remove('on');d.setAttribute('aria-hidden','true');DID=null};
+
+function answer(k){
+  let h='';
+  if(k=='month'){
+    const a=compute(S),b=compute(S,null,true),ids=[...new Set([...a.ls,...b.ls].map(l=>l.id))];
+    const diffs=ids.map(id=>{const x=a.ls.find(l=>l.id==id),y=b.ls.find(l=>l.id==id);return {l:x||y,d:(x?x.amt||0:0)-(y?y.amt||0:0)}}).filter(o=>Math.abs(o.d)>.005).sort((p,q)=>Math.abs(q.d)-Math.abs(p.d));
+    const per=v=>money(v/a.teu);
+    h=`<p>Total CM per TEU is ${per(a.tcm)} now against ${per(b.tcm)} on November rates, a change of ${per(a.tcm-b.tcm)}. Revenue is unchanged, so it is all cost:</p><ol>${diffs.slice(0,4).map(o=>`<li><b>${o.l.act}</b>: ${o.d>0?'+':''}${money(o.d,2)} per box. ${o.l.code=='SVLDBT'?'New surcharge from the 18 Nov TES update, now mapped.':o.l.code=='SLOT'?'2027 standard slot cost.':o.l.code=='STV-DIS'?'Lagos contract v2 rate increase.':o.l.code=='FDR'?'Feeder contract renewal.':''}</li>`).join('')}</ol><p class="cap">Checked and unchanged: FX (all USD), equipment rates, agency terms, rehandling likelihood.</p>`;
+  }
+  if(k=='drivers'){const t=[...R.ls].filter(l=>l.amt).sort((p,q)=>q.amt-p.amt),tot=R.dir+R.net;
+    h=`<p>The three largest lines make up ${Math.round(t.slice(0,3).reduce((a,l)=>a+l.amt,0)/tot*100)}% of the ${money(tot)} cost per box:</p><ol>${t.slice(0,3).map(l=>`<li><b>${l.act}</b> ${m2(l.amt)}: ${l.basis}.</li>`).join('')}</ol>`}
+  if(k=='est'){const t=R.ls.filter(l=>!l.tag&&l.src!='contract'&&l.src!='standard'),x=R.ls.filter(l=>l.tag);
+    h=(t.length?`<ol>${t.map(l=>`<li><b>${l.act}</b> ${m2(l.amt||0)}: ${SRC[l.src][0].toLowerCase()}. ${l.basis}.</li>`).join('')}</ol>`:'<p>Nothing. Every line is priced from a valid contract or an approved standard cost.</p>')+(x.length?`<p class="cap">Shown at zero on purpose: ${x.map(l=>l.act.toLowerCase()+' ('+l.tag.toLowerCase()+')').join('; ')}.</p>`:'')}
+  $('#ans').innerHTML=h;
+}
+
+function renderCompare(){
+  const rs=['D','S','L'].map(k=>compute(S,k)),ok=rs.filter(r=>!r.feas),best=ok.length?ok.reduce((a,b)=>b.tcm>a.tcm?b:a):null;
+  const mx=Math.max(...rs.map(r=>Math.abs(r.tcm/r.teu)))||1;
+  $('#cmpsub').textContent=`${S.qty} × ${EQ[S.eq].lab}, Shanghai to Lagos, freight ${money(S.rev)} per box, sailing ${S.date}. Change inputs on Simulate.`;
+  $('#cmp').innerHTML=rs.map(r=>{const p=r.tcm/r.teu;return `<div class="col ${r===best?'best':''} ${r.feas?'bad':''}">
+    <h3>${ROUTES[r.rk].name}</h3><div class="cap">${r.days} days · ${ROUTES[r.rk].stations.map(s=>PORT[s]).join(' → ')}</div>
+    <div class="big ${p<0?'neg':''}" style="font-size:44px;margin-top:12px">${money(p)}</div><div class="cap">Total CM per TEU</div>
+    <div class="vbar"><i style="width:${Math.max(0,p/mx*100)}%"></i></div>
+    <div class="kp" style="margin-top:0"><div><span class="cap">Direct CM/box</span><b>${money(r.dcm)}</b></div><div><span class="cap">Data quality</span><b>${Math.round(r.q*100)}%</b></div></div>
+    <div class="flag ${r.feas?'red':''}">${r.feas?'Not feasible: '+r.feas:r===best?'Best feasible option':'Feasible'}</div></div>`}).join('');
+  const G=['Terminal handling','Transfer & storage','Feeder','Special cargo','Agency','Slot allocation','Equipment & repositioning'];
+  const g=(r,n)=>r.ls.filter(l=>l.grp==n).reduce((a,l)=>a+(l.amt||0),0);
+  $('#cmpt').innerHTML=`<thead><tr><th>Group</th>${rs.map(r=>`<th class="n">${ROUTES[r.rk].name}</th>`).join('')}</tr></thead><tbody>${G.map(n=>`<tr><td>${n}</td>${rs.map(r=>`<td class="n">${money(g(r,n))}</td>`).join('')}</tr>`).join('')}<tr class="tot"><td>Total cost</td>${rs.map(r=>`<td class="n">${money(r.dir+r.net)}</td>`).join('')}</tr></tbody>`;
+}
+
+function renderContracts(){
+  $('#interp').innerHTML=`<h3 style="font-size:17px">Clause 3.1, included moves<sup>3</sup></h3>
+   <p class="sub" style="margin:4px 0 0">Two readings change the 40 ft discharge cost. Choose one to approve as rule STV-LOSB v1.</p>
+   <label class="radio"><input type="radio" name="ip" value="B" ${C.interp=='B'?'checked':''}> <span><b>Bundled.</b> $228 covers discharge plus one shifting move; extra shifts $41. Engine charges 1 × $228.</span></label>
+   <label class="radio"><input type="radio" name="ip" value="A" ${C.interp=='A'?'checked':''}> <span><b>Per physical move.</b> Shifting is always charged. Engine charges $228 + $41 = $269.</span></label>
+   ${C.approved?`<div class="box">Approved: reading ${C.interp=='B'?'bundled':'per move'} is executable from 1 Jan 2027. Lagos Terminal B now prices from contract in Simulate when that data condition is on.</div><p><button type="button" class="btn ghost" id="unapp">Withdraw approval</button></p>`:`<p style="margin-top:12px"><button type="button" class="btn" id="app">Approve interpretation</button></p><p class="cap">Until approved, simulations use a benchmark and show a warning.</p>`}`;
+  const rows=[['Shanghai · SVSCAT','Primary vendor stevedoring rate missing',S.tes?'Open':'Resolved 3 Dec','Procurement / OPPC','Contract'],['Ningbo · SVSCAT','Primary vendor stevedoring rate missing','Open','Procurement / OPPC','Contract'],['Lagos · SVLDBT','Surcharge in TES but not mapped to activity','Resolved 18 Nov','Finance / Standard Cost','Mapping'],['Lagos · hatch cover','Billed on 11 of 12 calls, not in contract',C.learn.L1?'Decided: '+C.learn.L1:'Open','Procurement / OPPC','Contract'],['Singapore · ITT A→B','Free-move entitlement held as remark text','Resolved 15 Nov','GLSU / Local operations','Contract'],['Lagos Terminal B · all','New contract awaiting interpretation',C.approved?'Resolved today':'In review','Procurement / OPPC','Contract'],['Lomé · storage','Contract expires 31 Dec 2026','Due in 21 days','Procurement / OPPC','Expiry']];
+  $('#tescheck').innerHTML=`<thead><tr><th>Location · code</th><th>Gap found</th><th>Root cause</th><th>Owner</th><th>Status</th></tr></thead><tbody>${rows.map(r=>`<tr><td data-l="Location">${r[0]}</td><td data-l="Gap">${r[1]}</td><td data-l="Cause">${r[4]}</td><td data-l="Owner">${r[3]}</td><td data-l="Status" class="${/Open|review|Due/.test(r[2])?'neg':''}">${r[2]}</td></tr>`).join('')}</tbody>`;
+}
+
+const TERMS=['Shanghai vendor 1','Singapore Terminal A','Lagos terminal','Lomé terminal'];
+const MX=[
+  ['Discharge laden','STV-DIS / SVLDTS',[['Discharging charge','DSCH','c'],['Stevedorage – discharge','STV-D','c'],['Vessel ops – discharge','VO-D','c'],['THC débarquement','THD','s',93]]],
+  ['Load laden','SVSCAT / SVLDTS',[['Loading charge','LDCH','c'],['Stevedorage – load','STV-L','c'],['Vessel ops – load','VO-L','c'],['THC embarquement','THL','s',91]]],
+  ['Shifting on board','SHF-OB',[['Shifting','SHF1','c'],['Shift aboard','SA','c'],['Additional shifting','ASH','s',88],['Shifting','SH','c']]],
+  ['Restow via quay','SHF-RS',[['Re-stow via quay','SHF2','c'],['Shift via wharf','SW','s',84],['','','na'],['Restow','RS','c']]],
+  ['Import storage','STO',[['Storage','STG','c'],['Storage – import','ST-I','c'],['Laden storage','LST','c'],['Magasinage','MAG','s',79]]],
+  ['T/S storage','STO',[['','','na'],['Storage – T/S','ST-T','c'],['','','na'],['Magasinage transit','MAGT','s',76]]],
+  ['Reefer power & monitoring','RF-PWR',[['Reefer plug','RFPL','c'],['Reefer electricity','RE','c'],['Reefer monitoring','RFM','c'],['Frigo','FRIGO','s',82]]],
+  ['Lashing','LSH',[['Lashing','LSH','c'],['Included in stevedorage','','i'],['Lashing/unlashing','LU','c'],['Saisissage','SAI','s',71]]],
+  ['Hatch cover handling','HTC',[['Hatch cover','HTC','c'],['Hatch cover move','HCM','c'],['Hatch cover handling','invoice only','u'],['','','na']]],
+  ['OOG premium','OOG-HDL',[['OOG surcharge','OOG','c'],['Out-of-gauge premium','OGP','c'],['Heavy/OOG lift','HL','s',86],['Hors gabarit','HG','s',90]]],
+  ['Congestion surcharge','SVLDBT',[['','','na'],['','','na'],['Port congestion surcharge','PCS','c'],['','','na']]],
+  ['Inter-terminal transfer','ITT',[['','','na'],['Inter-terminal haulage','ITH','c'],['','','na'],['','','na']]],
+  ['Port levy','LEVY',[['','','na'],['','','na'],['','','na'],['Port security levy (ISPS)','invoice only','u']]]];
+const COV=[[99,'1.2%'],[96,'0.8%'],[88,'4.1%'],[91,'2.6%']];
+function renderMapping(){
+  const st=(c,k)=>c[2]=='s'&&C.map[k]?'c':c[2];
+  const cnt=j=>{let a=0,b=0;MX.forEach((r,i)=>{const c=r[2][j];if(c[2]=='na'||c[2]=='i')return;a++;if(st(c,i+'-'+j)=='c')b++});return Math.round(b/a*100)};
+  $('#mx').innerHTML=`<thead><tr><th>Standard charge</th><th>Internal code</th>${TERMS.map(t=>`<th>${t}</th>`).join('')}</tr></thead><tbody>${MX.map((r,i)=>`<tr><td class="std"><b>${r[0]}</b></td><td>${r[1]}</td>${r[2].map((c,j)=>{const k=i+'-'+j,s=st(c,k);return `<td class="cell ${s}" ${s=='s'?`data-map="${k}" tabindex="0" title="Confirm mapping"`:''}>${s=='na'?'—':c[0]}${c[1]?`<small>${c[1]}${s=='s'?' · AI '+c[3]+'% · confirm':''}${c[2]=='s'&&s=='c'?' · confirmed today':''}</small>`:''}</td>`}).join('')}</tr>`).join('')}
+   <tr class="tot"><td colspan="2">Mapped and confirmed</td>${TERMS.map((t,j)=>`<td class="n">${cnt(j)}%</td>`).join('')}</tr>
+   <tr><td colspan="2">Invoice value covered by contract, Jun–Nov</td>${COV.map(c=>`<td class="n ${c[0]<90?'neg':''}">${c[0]}%</td>`).join('')}</tr>
+   <tr><td colspan="2">Invoice value from charges not in contract</td>${COV.map(c=>`<td class="n">${c[1]}</td>`).join('')}</tr></tbody>`;
+  const lab={accept:'Accepted as recurring',contract:'Sent to Procurement to add to contract',dispute:'Disputed with terminal: excluded'};
+  $('#learn').innerHTML=`<thead><tr><th>Terminal · charge as invoiced</th><th>Seen</th><th>Rate</th><th>Expected cost in simulator</th><th>Decision</th></tr></thead><tbody>${LEARN.map(l=>`<tr><td data-l="Charge"><b>${l.chg}</b><small>${l.term} → ${l.std}</small></td><td data-l="Seen">${l.seen}</td><td data-l="Rate" class="n">${l.rate}</td><td data-l="Expected">${C.learn[l.id]=='dispute'?'<span class="cap">Excluded</span>':l.exp}${l.sim?'':'<small>Not on this sample lane</small>'}</td><td data-l="Decision">${C.learn[l.id]?`<b>${lab[C.learn[l.id]]}</b> <button type="button" class="btn sm ghost" data-learn="${l.id}" data-v="">Undo</button>`:`<div class="acts2"><button type="button" class="btn sm ghost" data-learn="${l.id}" data-v="accept">Accept</button><button type="button" class="btn sm ghost" data-learn="${l.id}" data-v="contract">Add to contract</button><button type="button" class="btn sm ghost" data-learn="${l.id}" data-v="dispute">Dispute</button></div>`}</td></tr>`).join('')}</tbody>`;
+}
+
+const INV=[
+  ['Discharge laden 40 ft','STV-DIS',180,245,182,245,'2 moves not on the discharge list: queried with terminal, held at call level','Query'],
+  ['Discharge laden 20 ft','STV-DIS',64,185,64,185,'Matches the discharge list','Match'],
+  ['Load empty 40 ft, backhaul 024E','STV-LDE',150,110,150,110,'Matches the load list','Match'],
+  ['Port congestion surcharge','SVLDBT',244,35,246,35,'Follows the 2 queried moves','Query'],
+  ['Shifting on board','SHF-OB',6,41,22,41,'16 extra shifts during 024E backhaul loading, caused by 024W headhaul stowage in bays 14, 18 and 22. All 22 charged to headhaul bookings by bay','Rehandling'],
+  ['Import storage beyond free days','STO',20,18,180,18,'160 container-days consignee-caused: billed to consignees, out of CM. 20 terminal-caused days stay with the carrier','Recoverable'],
+  ['Hatch cover handling','HTC',0,0,1,1200,'Not in contract. Exception to Procurement; learned as an expected $2.62 per box','Unmapped'],
+  ['Reefer monitoring, VVD 017W','RF-PWR',0,0,1,1850,'Service May 2026, invoiced 6 months late. Booked against 017W, replacing its $1,780 accrual; the $70 difference is a prior-period adjustment. Not in this month\'s CM or in current benchmarks','Brought forward']];
+const ST={Match:'c-standard',Query:'c-pending',Rehandling:'c-contract',Recoverable:'c-free',Unmapped:'c-missing','Brought forward':'c-benchmark'};
+const BK=[['SHA-260-1041','Shanghai',8,0,'14',6,0,40],['SHA-260-1077','Shanghai',4,0,'18',4,4,0],['NGB-260-0213','Ningbo',10,6,'22',3,0,64],['SHA-260-1102','Shanghai',0,12,'30',0,0,0],['TAO-260-0088','Qingdao',6,0,'14',3,6,24],['SHA-260-1130','Shanghai',12,4,'34',0,0,0]];
+function renderInvoices(){
+  const ex=r=>r[2]*r[3],iv=r=>r[4]*r[5],T=f=>INV.reduce((a,r)=>a+f(r),0),it=T(iv),et=T(ex);
+  const rec=160*18,bf=1850,un=1200,qy=2*245+2*35,rh=22*41;
+  $('#invtitle').textContent=`A ${money(it)} lump sum, traced line by line to the call and its bookings`;
+  $('#invread').innerHTML=`<div><div class="cap">Invoiced vs expected for this call</div><div class="big">${money(it-et)}</div><div class="cap">over the ${money(et)} expected from contract × move lists</div></div>
+   <div><div class="cap">Where the ${money(it)} went</div>
+   <div class="kp" style="margin-top:6px"><div><span class="cap">Matched to voyages and bookings</span><b>${money(it-rec-bf-un-qy)}</b></div><div><span class="cap">Billed to consignees</span><b>${money(rec)}</b></div><div><span class="cap">Brought forward to 017W</span><b>${money(bf)}</b></div><div><span class="cap">Held: unmapped + queried</span><b class="neg">${money(un+qy)}</b></div></div>
+   <p class="cap" style="margin-top:10px">Of the matched cost, ${money(rh)} is rehandling billed on the 024E backhaul call but charged to 024W headhaul bookings.</p></div>`;
+  $('#inv').innerHTML=`<thead><tr><th>Standard charge</th><th class="n">Expected</th><th class="n">Invoiced</th><th class="n">Variance</th><th>Treatment</th></tr></thead><tbody>${INV.map(r=>{const v=iv(r)-ex(r);return `<tr><td data-l="Charge"><b>${r[0]}</b><small>${r[1]}${r[2]?' · '+r[2]+' × $'+r[3]+' expected':''} · ${r[4]} × ${money(r[5])} invoiced</small></td><td class="n" data-l="Expected">${money(ex(r))}</td><td class="n" data-l="Invoiced">${money(iv(r))}</td><td class="n ${v>0?'neg':''}" data-l="Variance">${v?(v>0?'+':'')+money(v):'—'}</td><td data-l="Treatment"><span class="chip ${ST[r[7]]}">${r[7]}</span><small>${r[6]}</small></td></tr>`}).join('')}<tr class="tot"><td>Total</td><td class="n">${money(et)}</td><td class="n">${money(it)}</td><td class="n neg">+${money(it-et)}</td><td></td></tr></tbody>`;
+  const tot=[180,64,22,20,160],sh=[0,0,0,0,0];
+  BK.forEach(b=>{sh[0]+=b[2];sh[1]+=b[3];sh[2]+=b[5];sh[3]+=b[6];sh[4]+=b[7]});
+  const rows=BK.concat([['32 other bookings','',tot[0]-sh[0],tot[1]-sh[1],'various',tot[2]-sh[2],tot[3]-sh[3],tot[4]-sh[4]]]);
+  const row=b=>{const dis=b[2]*245+b[3]*185,sur=(b[2]+b[3])*35,shf=b[5]*41,sto=b[6]*18,rc=b[7]*18;return {dis,sur,shf,sto,rc,c:dis+sur+shf+sto}};
+  let G={dis:0,sur:0,shf:0,sto:0,rc:0,c:0};
+  $('#alloc').innerHTML=`<thead><tr><th>Booking</th><th class="n">Boxes</th><th class="n">Discharge</th><th class="n">Surcharge</th><th class="n">Shifts, by bay</th><th class="n">Storage, carrier</th><th class="n">Carrier cost</th><th class="n">Billed to consignee</th></tr></thead><tbody>${rows.map(b=>{const x=row(b);for(const k in G)G[k]+=x[k];return `<tr><td data-l="Booking"><b>${b[0]}</b><small>${b[1]?b[1]+' · bay '+b[4]:'allocated the same way'}</small></td><td class="n" data-l="Boxes">${b[2]} × 40, ${b[3]} × 20</td><td class="n" data-l="Discharge">${money(x.dis)}</td><td class="n" data-l="Surcharge">${money(x.sur)}</td><td class="n" data-l="Shifts">${b[5]?b[5]+' · '+money(x.shf):'—'}</td><td class="n" data-l="Storage">${x.sto?money(x.sto):'—'}</td><td class="n" data-l="Carrier cost"><b>${money(x.c)}</b></td><td class="n" data-l="Consignee">${x.rc?money(x.rc):'—'}</td></tr>`}).join('')}<tr class="tot"><td>024W headhaul total</td><td></td><td class="n">${money(G.dis)}</td><td class="n">${money(G.sur)}</td><td class="n">${money(G.shf)}</td><td class="n">${money(G.sto)}</td><td class="n">${money(G.c)}</td><td class="n">${money(G.rc)}</td></tr>
+   <tr><td colspan="8"><span class="cap">Also on this invoice: 024E backhaul empty loading ${money(150*110)}, charged to the backhaul voyage. Held at call level, not pushed to bookings: hatch cover ${money(1200)} (unmapped) and 2 queried moves ${money(560)}. Reefer monitoring ${money(1850)} belongs to 017W.</span></td></tr></tbody>`;
+}
+
+const REC=[['Load at Shanghai','SVSCAT',93,93,93,''],['Slot allocation','SLOT',1280,1320,1320,'Routing: T/S legs CSE + WAF2 cost more than direct WAX'],['Discharge at Terminal A','SVLDTS',0,146.84,36.71,'Calculation: legacy I/O × moves logic in accrual'],['Storage at Terminal A','STO',0,16,72,'Operational: dwell 9 days against 5 planned'],['Transfer Terminal A → B','ITT',0,120,120,'Routing changed after quote; free move not claimed'],['Load at Terminal B','SVLDTS',0,146.84,36.71,'Calculation: legacy I/O × moves logic in accrual'],['Discharge at Lagos','STV-DIS',245,245,245,''],['Port congestion surcharge','SVLDBT',0,0,35,'Mapping: surcharge missing from accrual'],['Agency commission','AGC',71.25,71.25,71.25,''],['Equipment in use','EQP',68,78,86,'Timing: 43 days in use against 34 planned'],['Empty repositioning','REPO',380,380,380,'']];
+function renderAssurance(){
+  const rev=2850,t=i=>REC.reduce((a,r)=>a+r[i],0),sim=rev-t(2),acc=rev-t(3),act=rev-t(4),gap=sim-act;
+  const route=REC.filter(r=>/Routing/.test(r[5])).reduce((a,r)=>a+r[4]-r[2],0);
+  $('#rectitle').textContent=`Actual CM came in ${money(gap/2)} per TEU below the simulation`;
+  $('#recread').innerHTML=`<div><div class="cap">Total CM per TEU: simulated → actual</div><div class="big">${money(sim/2)} <span style="font-size:.5em">→</span> <span class="neg">${money(act/2)}</span></div></div>
+   <div class="kp" style="margin-top:0"><div><span class="cap">Simulated</span><b>${money(sim/2)}</b></div><div><span class="cap">Accrued</span><b>${money(acc/2)}</b></div><div><span class="cap">Actual</span><b>${money(act/2)}</b></div><div><span class="cap">Explained by routing change</span><b>${Math.round(route/gap*100)}%</b></div></div>`;
+  const mx=Math.max(...REC.map(r=>Math.abs(r[4]-r[2])));
+  $('#rec').innerHTML=`<thead><tr><th>Cost line</th><th class="n">Simulated</th><th class="n">Accrued</th><th class="n">Actual</th><th class="n">Actual − simulated</th><th>Likely root cause</th></tr></thead><tbody>${REC.map(r=>{const v=r[4]-r[2];return `<tr><td data-l="Cost line">${r[0]}<small>${r[1]}</small></td><td class="n" data-l="Simulated">${m2(r[2])}</td><td class="n" data-l="Accrued">${m2(r[3])}</td><td class="n" data-l="Actual">${m2(r[4])}</td><td class="n" data-l="Variance"><span class="var">${v?`<i style="width:${Math.abs(v)/mx*60}px"></i>`:''}${v?'+'+m2(v):'—'}</span></td><td data-l="Root cause">${r[5]||'<span class="cap">Matches</span>'}</td></tr>`}).join('')}<tr class="tot"><td>Total cost</td><td class="n">${money(t(2),2)}</td><td class="n">${money(t(3),2)}</td><td class="n">${money(t(4),2)}</td><td class="n">+${money(t(4)-t(2),2)}</td><td></td></tr></tbody>`;
+  const E=[['Brought forward','Reefer monitoring for 017W (May) posted Dec, $1,850','Timing','Finance / Standard Cost','2 days','Booked to 017W'],['Benchmark drift','Lagos discharge benchmark: 3 of 12 invoices are brought forward, +$16 per box on posting date','Timing','Finance / Standard Cost','1 day','Service-date method on'],['Attribution','22 shifts on 024E backhaul caused by 024W stowage','Operational','GLSU / Local operations','2 days','Charged to headhaul'],['Unmapped charge','Hatch cover handling, Lagos, not in contract',C.learn.L1?'Contract':'Contract','Procurement / OPPC','2 days',C.learn.L1?'Decided':'Open'],['Recovery','Lagos storage: 160 consignee-caused days not yet billed to consignees','Recovery','GLSU / Local operations','2 days','Open'],['Duplication','SVLDTS charged 4× for one T/S activity, 38 bookings','Calculation','Finance / Standard Cost','2 days','Fix in rule v3.2'],['Accuracy','Lagos discharge: contract $245 vs ERP TES $230','Master data','Procurement / OPPC','1 day','Open'],['Completeness','SVSCAT rate missing, primary vendor, Ningbo','Contract','Procurement / OPPC','6 days','Open']];
+  $('#exc').innerHTML=`<thead><tr><th>Control</th><th>Exception</th><th>Root cause</th><th>Routed to</th><th class="n">Age</th><th>Status</th></tr></thead><tbody>${E.map(e=>`<tr><td data-l="Control"><b>${e[0]}</b></td><td data-l="Exception">${e[1]}</td><td data-l="Root cause">${e[2]}</td><td data-l="Routed to">${e[3]}</td><td class="n" data-l="Age">${e[4]}</td><td data-l="Status" class="${e[5]=='Open'?'neg':''}">${e[5]}</td></tr>`).join('')}</tbody>`;
+}
+
+const F={cs:'i-case',route:'i-route',eq:'i-eq',qty:'i-qty',rev:'i-rev',date:'i-date',ent:'i-ent',ow:'i-ow',oh:'i-oh',tes:'i-tes',nob:'i-nob',nw:'i-new',rec:'i-rec',rh:'i-rh',bm:'i-bm'};
+function fill(){for(const k in F){const el=document.getElementById(F[k]);if(el.type=='checkbox')el.checked=!!S[k];else el.value=S[k]}}
+function read(){for(const k in F){const el=document.getElementById(F[k]);S[k]=el.type=='checkbox'?el.checked:(el.type=='number'?Math.max(0,+el.value||0):el.value)}S.qty=Math.max(1,S.qty)}
+const CASES={'0':{},'1':{route:'D',eq:'40HC',nw:true},'2':{route:'S',eq:'40HC',qty:10},'3':{route:'D',eq:'40FR',qty:2,rev:6400,ow:35,oh:20},'4':{route:'D',eq:'20GP',qty:20,rev:1650,tes:true},'5':{route:'D',eq:'40HC'},'6':{route:'D',eq:'40HC'}};
+const JUMP={'1':'contracts','5':'assurance','6':'invoices'};
+function all(){$('#oog').hidden=S.eq!='40FR';renderSim();renderCompare();renderContracts();renderMapping();renderInvoices();renderAssurance();save();if(DID)explain(DID)}
+
+$('#f').addEventListener('input',e=>{
+  if(e.target.id=='i-case'){const c=e.target.value;S=Object.assign({},DEF,CASES[c],{cs:c});if(c=='1')C.approved=false;fill();all();$('#ans').innerHTML='';if(JUMP[c])location.hash=JUMP[c];return}
+  read();all()});
+$('#reset').addEventListener('click',()=>{S=Object.assign({},DEF);C=CDEF();fill();all();$('#ans').innerHTML=''});
+document.addEventListener('click',e=>{
+  const q=e.target.closest('[data-q]');if(q){answer(q.dataset.q);return}
+  const bm=e.target.closest('[data-bm]');if(bm){S.bm=bm.dataset.bm;fill();all();return}
+  const mp=e.target.closest('[data-map]');if(mp){C.map[mp.dataset.map]=1;all();return}
+  const ln=e.target.closest('[data-learn]');if(ln){if(ln.dataset.v)C.learn[ln.dataset.learn]=ln.dataset.v;else delete C.learn[ln.dataset.learn];all();return}
+  const t=e.target.closest('[data-id]');if(t&&t.closest('#v-simulate')){e.preventDefault();explain(t.dataset.id);return}
+  if(e.target.id=='app'){C.approved=true;all();return}
+  if(e.target.id=='unapp'){C.approved=false;all();return}
+  if(e.target.id=='dclose')closeD();
+});
+document.addEventListener('change',e=>{if(e.target.name=='ip'){C.interp=e.target.value;all()}});
+document.addEventListener('keydown',e=>{if(e.key=='Escape')closeD();if(e.key=='Enter'&&e.target.closest){const t=e.target.closest('[data-id]');if(t){e.preventDefault();explain(t.dataset.id);return}const m=e.target.closest('[data-map]');if(m){C.map[m.dataset.map]=1;all()}}});
+const VIEWS=['simulate','compare','contracts','mapping','invoices','assurance'];
+function route(){const h=location.hash.slice(1),v=VIEWS.includes(h)?h:'simulate';VIEWS.forEach(x=>document.getElementById('v-'+x).classList.toggle('on',x==v));document.querySelectorAll('nav a').forEach(a=>a.getAttribute('href')=='#'+v?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));closeD()}
+window.addEventListener('hashchange',route);
+fill();all();route();
+}
+</script>
+</body>
+</html>
